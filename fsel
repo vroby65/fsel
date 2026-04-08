@@ -3,12 +3,22 @@ set -euo pipefail
 
 EDITOR_CMD="${EDITOR:-nano}"
 
+run_selected() {
+    local sel="$1"
+
+    if [[ "$sel" == */* ]]; then
+        "$sel"
+    else
+        "./$sel"
+    fi
+}
+
 if [[ $# -gt 0 ]]; then
     cd -- "$1" || exit 1
 fi
 
 while true; do
-    row="$(
+    selection="$(
         {
             printf '\033[1;35m/\033[0m\t/\n'
             printf '\033[1;35m..\033[0m\t..\n'
@@ -20,12 +30,25 @@ while true; do
                     printf '%s\t%s\n' "$item" "$item"
                 fi
             done
-        } | fzf --ansi --delimiter=$'\t' --with-nth=1 --height 40% --reverse --prompt="$(pwd) > "
+        } | fzf --ansi --delimiter=$'\t' --with-nth=1 --height 40% --reverse --prompt="$(pwd) > " --expect=enter,right,left
     )"
 
-    [[ -n "$row" ]] || exit 0
+    [[ -n "$selection" ]] || exit 0
+
+    key="${selection%%$'\n'*}"
+    row="${selection#*$'\n'}"
+
+    if [[ "$row" == "$selection" ]]; then
+        key="enter"
+        row="$selection"
+    fi
 
     sel="${row#*$'\t'}"
+
+    if [[ "$key" == "left" ]]; then
+        cd .. || exit 1
+        continue
+    fi
 
     case "$sel" in
         /)
@@ -37,6 +60,9 @@ while true; do
         *)
             if [[ -d "$sel" ]]; then
                 cd -- "$sel" || exit 1
+            elif [[ "$key" == "right" && -x "$sel" ]]; then
+                run_selected "$sel"
+                exit 0
             else
                 "$EDITOR_CMD" "$sel"
                 exit 0

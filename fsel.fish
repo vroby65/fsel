@@ -1,11 +1,25 @@
 #seleziona il file e lo edita
+function __fsel_run_selected --argument-names sel
+    if string match -q '*/*' -- "$sel"
+        "$sel"
+    else
+        "./$sel"
+    end
+end
+
 function fsel
+    set -l editor_cmd "$EDITOR"
+
+    if test -z "$editor_cmd"
+        set editor_cmd nano
+    end
+
     if test (count $argv) -gt 0
         cd "$argv[1]"; or return
     end
 
     while true
-        set -l row (
+        set -l selection (
             begin
                 printf '\033[1;35m/\033[0m\t/\n'
                 printf '\033[1;35m..\033[0m\t..\n'
@@ -17,12 +31,25 @@ function fsel
                         printf '%s\t%s\n' "$item" "$item"
                     end
                 end
-            end | fzf --ansi --delimiter='\t' --with-nth=1 --height 40% --reverse --prompt=(prompt_pwd)' > '
+            end | fzf --ansi --delimiter='\t' --with-nth=1 --height 40% --reverse --prompt=(prompt_pwd)' > ' --expect=enter,right,left
         )
 
-        test -n "$row"; or return
+        test (count $selection) -gt 0; or return
+
+        set -l key enter
+        set -l row "$selection[1]"
+
+        if test (count $selection) -gt 1
+            set key "$selection[1]"
+            set row "$selection[2]"
+        end
 
         set -l sel (string split -m 1 \t -- "$row")[2]
+
+        if test "$key" = left
+            cd ..; or return
+            continue
+        end
 
         switch "$sel"
             case /
@@ -32,8 +59,11 @@ function fsel
             case '*'
                 if test -d "$sel"
                     cd "$sel"; or return
+                else if test "$key" = right -a -x "$sel"
+                    __fsel_run_selected "$sel"
+                    return
                 else
-                    $EDITOR "$sel"
+                    $editor_cmd "$sel"
                     return
                 end
         end

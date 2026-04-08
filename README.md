@@ -10,7 +10,9 @@ It lets you browse directories, open files with your preferred editor, and visua
 - `..` always shown second to go up one directory
 - Remaining files and directories sorted alphabetically
 - Directories shown in color
-- Files opened with `$EDITOR`
+- `Enter` opens directories and edits files
+- `Right` opens directories and executes executable files
+- `Left` goes to the parent directory
 - Optional starting directory as argument
 - Lightweight and easy to modify
 
@@ -53,10 +55,13 @@ Or start from a specific directory:
 
 ## Behavior
 
-- Selecting `/` moves to the root directory
-- Selecting `..` goes to the parent directory
-- Selecting a directory enters it
-- Selecting a file opens it with `$EDITOR`
+- `Enter` on `/` moves to the root directory
+- `Enter` or `Right` on `..` goes to the parent directory
+- `Left` always goes to the parent directory
+- `Enter` or `Right` on a directory enters it
+- `Enter` on a file opens it with `$EDITOR`
+- `Right` on an executable file runs it
+- `Right` on a non-executable file opens it with `$EDITOR`
 
 Example:
 
@@ -96,7 +101,7 @@ if [[ $# -gt 0 ]]; then
 fi
 
 while true; do
-    row="$(
+    selection="$(
         {
             printf '\033[1;35m/\033[0m\t/\n'
             printf '\033[1;35m..\033[0m\t..\n'
@@ -108,12 +113,25 @@ while true; do
                     printf '%s\t%s\n' "$item" "$item"
                 fi
             done
-        } | fzf --ansi --delimiter=$'\t' --with-nth=1 --height 40% --reverse --prompt="$(pwd) > "
+        } | fzf --ansi --delimiter=$'\t' --with-nth=1 --height 40% --reverse --prompt="$(pwd) > " --expect=enter,right,left
     )"
 
-    [[ -n "$row" ]] || exit 0
+    [[ -n "$selection" ]] || exit 0
+
+    key="${selection%%$'\n'*}"
+    row="${selection#*$'\n'}"
+
+    if [[ "$row" == "$selection" ]]; then
+        key="enter"
+        row="$selection"
+    fi
 
     sel="${row#*$'\t'}"
+
+    if [[ "$key" == "left" ]]; then
+        cd .. || exit 1
+        continue
+    fi
 
     case "$sel" in
         /)
@@ -125,6 +143,13 @@ while true; do
         *)
             if [[ -d "$sel" ]]; then
                 cd -- "$sel" || exit 1
+            elif [[ "$key" == "right" && -x "$sel" ]]; then
+                if [[ "$sel" == */* ]]; then
+                    "$sel"
+                else
+                    "./$sel"
+                fi
+                exit 0
             else
                 "$EDITOR_CMD" "$sel"
                 exit 0
