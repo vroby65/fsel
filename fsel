@@ -2,6 +2,7 @@
 set -euo pipefail
 
 EDITOR_CMD="${EDITOR:-nano}"
+SHOW_HIDDEN=false
 
 run_selected() {
     local sel="$1"
@@ -23,14 +24,23 @@ while true; do
             printf '\033[1;35m/\033[0m\t/\n'
             printf '\033[1;35m..\033[0m\t..\n'
 
-            find . -maxdepth 1 -mindepth 1 -printf '%P\n' | sort | while IFS= read -r item; do
-                if [[ -d "$item" ]]; then
-                    printf '\033[1;34m%s/\033[0m\t%s\n' "$item" "$item"
-                else
-                    printf '%s\t%s\n' "$item" "$item"
-                fi
+            items=()
+            if [[ "$SHOW_HIDDEN" == true ]]; then
+                mapfile -t items < <(find . -maxdepth 1 -mindepth 1 -printf '%P\n' | sort)
+            else
+                mapfile -t items < <(find . -maxdepth 1 -mindepth 1 ! -name '.*' -printf '%P\n' | sort)
+            fi
+
+            for item in "${items[@]}"; do
+                [[ -d "$item" ]] || continue
+                printf '\033[1;34m%s/\033[0m\t%s\n' "$item" "$item"
             done
-        } | fzf --ansi --delimiter=$'\t' --with-nth=1 --height 40% --reverse --prompt="$(pwd) > " --expect=enter,right,left
+
+            for item in "${items[@]}"; do
+                [[ -d "$item" ]] && continue
+                printf '%s\t%s\n' "$item" "$item"
+            done
+        } | fzf --ansi --delimiter=$'\t' --with-nth=1 --reverse --prompt="$(pwd) > " --expect=enter,right,left,.
     )"
 
     [[ -n "$selection" ]] || exit 0
@@ -44,6 +54,15 @@ while true; do
     fi
 
     sel="${row#*$'\t'}"
+
+    if [[ "$key" == "." ]]; then
+        if [[ "$SHOW_HIDDEN" == true ]]; then
+            SHOW_HIDDEN=false
+        else
+            SHOW_HIDDEN=true
+        fi
+        continue
+    fi
 
     if [[ "$key" == "left" ]]; then
         cd .. || exit 1

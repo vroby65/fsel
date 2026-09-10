@@ -8,8 +8,10 @@ It lets you browse directories, open files with your preferred editor, and visua
 
 - `/` always shown first to jump to the filesystem root
 - `..` always shown second to go up one directory
-- Remaining files and directories sorted alphabetically
+- Directories shown before files, each group sorted alphabetically
 - Directories shown in color
+- Full-terminal file list
+- Hidden files omitted by default; `.` toggles their visibility
 - `Enter` opens directories and edits files
 - `Right` opens directories and executes executable files
 - `Left` goes to the parent directory
@@ -58,6 +60,7 @@ Or start from a specific directory:
 - `Enter` on `/` moves to the root directory
 - `Enter` or `Right` on `..` goes to the parent directory
 - `Left` always goes to the parent directory
+- `.` shows or hides hidden files and directories
 - `Enter` or `Right` on a directory enters it
 - `Enter` on a file opens it with `$EDITOR`
 - `Right` on an executable file runs it
@@ -95,6 +98,7 @@ If you want persistent `cd` behavior, use a shell function instead of a normal e
 set -euo pipefail
 
 EDITOR_CMD="${EDITOR:-nano}"
+SHOW_HIDDEN=false
 
 if [[ $# -gt 0 ]]; then
     cd -- "$1" || exit 1
@@ -106,14 +110,23 @@ while true; do
             printf '\033[1;35m/\033[0m\t/\n'
             printf '\033[1;35m..\033[0m\t..\n'
 
-            find . -maxdepth 1 -mindepth 1 -printf '%P\n' | sort | while IFS= read -r item; do
-                if [[ -d "$item" ]]; then
-                    printf '\033[1;34m%s/\033[0m\t%s\n' "$item" "$item"
-                else
-                    printf '%s\t%s\n' "$item" "$item"
-                fi
+            items=()
+            if [[ "$SHOW_HIDDEN" == true ]]; then
+                mapfile -t items < <(find . -maxdepth 1 -mindepth 1 -printf '%P\n' | sort)
+            else
+                mapfile -t items < <(find . -maxdepth 1 -mindepth 1 ! -name '.*' -printf '%P\n' | sort)
+            fi
+
+            for item in "${items[@]}"; do
+                [[ -d "$item" ]] || continue
+                printf '\033[1;34m%s/\033[0m\t%s\n' "$item" "$item"
             done
-        } | fzf --ansi --delimiter=$'\t' --with-nth=1 --height 40% --reverse --prompt="$(pwd) > " --expect=enter,right,left
+
+            for item in "${items[@]}"; do
+                [[ -d "$item" ]] && continue
+                printf '%s\t%s\n' "$item" "$item"
+            done
+        } | fzf --ansi --delimiter=$'\t' --with-nth=1 --reverse --prompt="$(pwd) > " --expect=enter,right,left,.
     )"
 
     [[ -n "$selection" ]] || exit 0
@@ -127,6 +140,15 @@ while true; do
     fi
 
     sel="${row#*$'\t'}"
+
+    if [[ "$key" == "." ]]; then
+        if [[ "$SHOW_HIDDEN" == true ]]; then
+            SHOW_HIDDEN=false
+        else
+            SHOW_HIDDEN=true
+        fi
+        continue
+    fi
 
     if [[ "$key" == "left" ]]; then
         cd .. || exit 1
@@ -166,7 +188,6 @@ You can easily extend it to:
 - color executable files differently
 - color symbolic links differently
 - preview files with `fzf --preview`
-- show directories before files
 - make sorting case-insensitive
 
 ## License
